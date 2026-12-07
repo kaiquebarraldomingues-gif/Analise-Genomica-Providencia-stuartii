@@ -143,7 +143,7 @@ p_pla <- make_mge_panel("count_Plasmid",  "Plasmids per Genome",                
 p_ice <- make_mge_panel("count_ICE",      "Integrative and Conjugative Elements (ICEs) per Genome", pal_cols[4], "C", use_boxplot = TRUE)
 p_phi <- make_mge_panel("count_Prophage", "Prophages per Genome",                                 pal_cols[2], "D", use_boxplot = TRUE)
 
-fig_corr_combined <- (p_is | p_pla) / (p_ice | p_phi)
+fig_corr_combined <- (p_is | p_pla) / (p_ice | p_phi) 
 
 ggsave(
   filename    = "Figure_6.tif",
