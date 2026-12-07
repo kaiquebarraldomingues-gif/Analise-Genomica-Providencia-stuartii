@@ -1,146 +1,159 @@
 library(dplyr)
 library(ggplot2)
 library(viridisLite)
+library(patchwork)
 
-res <- read.delim(
-  "resistance_summary_all.tsv",
-  sep = "\t",
-  header = TRUE,
+meta <- read.csv(
+  "metadadossocorro.csv",
+  sep = ";",
   check.names = FALSE,
-  row.names = NULL,
-  stringsAsFactors = FALSE
+  stringsAsFactors = FALSE,
+  encoding = "UTF-8"
 )
+
+res <- read.delim("resistance_summary_all.tsv", header = TRUE, sep = "\t", check.names = FALSE, row.names = NULL, stringsAsFactors = FALSE)
+pla <- read.delim("plasmidfinder_summary_all.tsv", header = TRUE, sep = "\t", check.names = FALSE, row.names = NULL, stringsAsFactors = FALSE)
+phi <- read.delim("phigaro_summary_all.tsv", header = TRUE, sep = "\t", check.names = FALSE, row.names = NULL, stringsAsFactors = FALSE)
+is  <- read.delim("isescan_summary_all.tsv", header = TRUE, sep = "\t", check.names = FALSE, row.names = NULL, stringsAsFactors = FALSE)
+ice <- read.delim("icefinder_summary_all.tsv", header = TRUE, sep = "\t", check.names = FALSE, row.names = NULL, stringsAsFactors = FALSE)
 
 res_filt <- res %>%
   mutate(gene_clean = sub("_.*$", "", gene)) %>%
   filter(gene_clean != "aac(2')-Ia")
 
-n_genomes <- length(unique(res$genome_id))
-
-class_lookup <- c(
-  "Chloramphenicol"               = "Phenicols",
-  "Florfenicol"                   = "Phenicols",
-  "Amikacin"                      = "Aminoglycosides",
-  "Gentamicin"                    = "Aminoglycosides",
-  "Tobramycin"                    = "Aminoglycosides",
-  "Streptomycin"                  = "Aminoglycosides",
-  "Doxycycline"                   = "Tetracyclines",
-  "Tetracycline"                  = "Tetracyclines",
-  "Minocycline"                   = "Tetracyclines",
-  "Sulfamethoxazole"              = "Sulfonamides",
-  "Trimethoprim"                  = "Trimethoprim",
-  "Amoxicillin"                   = "Beta-lactams",
-  "Amoxicillin+Clavulanic_acid"   = "Beta-lactams",
-  "Ampicillin"                    = "Beta-lactams",
-  "Ampicillin+Clavulanic_acid"    = "Beta-lactams",
-  "Cefepime"                      = "Beta-lactams",
-  "Cefixime"                      = "Beta-lactams",
-  "Cefotaxime"                    = "Beta-lactams",
-  "Cefoxitin"                     = "Beta-lactams",
-  "Ceftazidime"                   = "Beta-lactams",
-  "Ceftriaxone"                   = "Beta-lactams",
-  "Cephalothin"                   = "Beta-lactams",
-  "Ertapenem"                     = "Beta-lactams",
-  "Imipenem"                      = "Beta-lactams",
-  "Meropenem"                     = "Beta-lactams",
-  "Piperacillin"                  = "Beta-lactams",
-  "Piperacillin+Tazobactam"       = "Beta-lactams",
-  "Ticarcillin"                   = "Beta-lactams",
-  "Ticarcillin+Clavulanic_acid"   = "Beta-lactams",
-  "Aztreonam"                     = "Beta-lactams",
-  "Ciprofloxacin"                 = "Fluoroquinolones",
-  "Erythromycin"                  = "Macrolides",
-  "Azithromycin"                  = "Macrolides",
-  "Spiramycin"                    = "Macrolides",
-  "Telithromycin"                 = "Macrolides",
-  "Lincomycin"                    = "Lincosamides",
-  "Clindamycin"                   = "Lincosamides",
-  "Quinupristin"                  = "Streptogramins",
-  "Pristinamycin_IA"              = "Streptogramins",
-  "Virginiamycin_S"               = "Streptogramins",
-  "Colistin"                      = "Polymyxins",
-  "Fosfomycin"                    = "Fosfomycin"
+base_genomes <- data.frame(
+  genome_id = unique(trimws(meta$`Assembly Accession`)),
+  stringsAsFactors = FALSE
 )
 
-rows_list <- lapply(seq_len(nrow(res_filt)), function(i) {
-  r_str <- res_filt$resistance[i]
-  g_id  <- res_filt$genome_id[i]
-  g_cln <- res_filt$gene_clean[i]
-  out   <- list()
+res_counts <- res_filt %>%
+  mutate(genome_id = trimws(genome_id)) %>%
+  group_by(genome_id) %>%
+  summarise(count_ARGs = n(), .groups = "drop")
 
-  if (!is.na(r_str) && trimws(r_str) != "") {
-    items <- trimws(unlist(strsplit(r_str, ";")))
-    items <- items[items != ""]
-    mapped <- unique(unname(class_lookup[items[items %in% names(class_lookup)]]))
-    if (length(mapped) > 0) {
-      out[[length(out) + 1]] <- data.frame(
-        genome_id           = rep(g_id, length(mapped)),
-        antimicrobial_class = mapped,
-        stringsAsFactors    = FALSE
+pla_counts <- pla %>%
+  mutate(genome_id = trimws(genome_id)) %>%
+  group_by(genome_id) %>%
+  summarise(count_Plasmid = n(), .groups = "drop")
+
+phi_counts <- phi %>%
+  mutate(genome_id = trimws(genome_id)) %>%
+  group_by(genome_id) %>%
+  summarise(count_Prophage = n(), .groups = "drop")
+
+is_counts <- is %>%
+  mutate(genome_id = trimws(genome_id)) %>%
+  group_by(genome_id) %>%
+  summarise(count_IS = n(), .groups = "drop")
+
+ice_counts <- ice %>%
+  mutate(genome_id = trimws(genome_id)) %>%
+  group_by(genome_id) %>%
+  summarise(count_ICE = n(), .groups = "drop")
+
+df_master <- base_genomes %>%
+  left_join(res_counts, by = "genome_id") %>%
+  left_join(pla_counts, by = "genome_id") %>%
+  left_join(phi_counts, by = "genome_id") %>%
+  left_join(is_counts,  by = "genome_id") %>%
+  left_join(ice_counts, by = "genome_id")
+
+df_master[is.na(df_master)] <- 0
+
+pal_cols <- viridis(4, option = "mako", begin = 0.22, end = 0.72)
+
+fmt_p <- function(p_val) {
+  if (is.na(p_val)) return("p = NA")
+  if (p_val < 0.001) return("p < 0.001")
+  sprintf("p = %.3f", p_val)
+}
+
+make_mge_panel <- function(x_col, x_label, point_col, tag_lbl, use_boxplot = TRUE) {
+  x_vec <- df_master[[x_col]]
+  y_vec <- df_master$count_ARGs
+  ct <- suppressWarnings(cor.test(x_vec, y_vec, method = "spearman", exact = FALSE))
+  rho_val <- unname(ct$estimate)
+  p_txt <- fmt_p(ct$p.value)
+  stat_label <- sprintf("Spearman rho = %.2f, %s (n = %d)", rho_val, p_txt, length(x_vec))
+
+  if (use_boxplot) {
+    df_box <- df_master %>%
+      mutate(x_fct = factor(.data[[x_col]], levels = sort(unique(.data[[x_col]]))))
+
+    p <- ggplot(df_box, aes(x = x_fct, y = count_ARGs)) +
+      geom_boxplot(
+        fill          = point_col,
+        color         = "#1f1f1f",
+        alpha         = 0.28,
+        outlier.shape = NA,
+        width         = 0.55,
+        linewidth     = 0.55
+      ) +
+      geom_jitter(
+        width  = 0.16,
+        height = 0,
+        size   = 1.5,
+        alpha  = 0.65,
+        color  = point_col
       )
-    }
+  } else {
+    p <- ggplot(df_master, aes(x = .data[[x_col]], y = count_ARGs)) +
+      geom_point(size = 1.6, alpha = 0.65, color = point_col) +
+      geom_smooth(
+        method    = "lm",
+        formula   = y ~ x,
+        se        = TRUE,
+        color     = "#1f1f1f",
+        fill      = "#d9d9d9",
+        linewidth = 0.85
+      )
   }
 
-  if (startsWith(g_cln, "ARR")) {
-    out[[length(out) + 1]] <- data.frame(
-      genome_id           = g_id,
-      antimicrobial_class = "Rifamycins",
-      stringsAsFactors    = FALSE
+  p +
+    annotate(
+      "label",
+      x         = Inf,
+      y         = Inf,
+      label     = stat_label,
+      hjust     = 1.03,
+      vjust     = 1.35,
+      size      = 2.6,
+      fill      = "white",
+      color     = "#1f1f1f",
+      linewidth = 0.25
+    ) +
+    labs(
+      tag = tag_lbl,
+      x   = x_label,
+      y   = "Acquired Resistance Genes per Genome"
+    ) +
+    theme_minimal(base_size = 11) +
+    theme(
+      axis.text        = element_text(size = 8.5),
+      axis.title       = element_text(size = 9.5, face = "bold"),
+      plot.tag         = element_text(size = 13, face = "bold"),
+      panel.grid.minor = element_blank(),
+      plot.margin      = margin(8, 10, 8, 10)
     )
-  }
+}
 
-  if (length(out) == 0) return(NULL)
-  bind_rows(out)
-})
+# Order matching Section 3.7: A = ISs, B = Plasmids, C = ICEs, D = Prophages
+p_is  <- make_mge_panel("count_IS",       "Insertion Sequences (ISs) per Genome",                 pal_cols[3], "A", use_boxplot = FALSE)
+p_pla <- make_mge_panel("count_Plasmid",  "Plasmids per Genome",                                  pal_cols[1], "B", use_boxplot = TRUE)
+p_ice <- make_mge_panel("count_ICE",      "Integrative and Conjugative Elements (ICEs) per Genome", pal_cols[4], "C", use_boxplot = TRUE)
+p_phi <- make_mge_panel("count_Prophage", "Prophages per Genome",                                 pal_cols[2], "D", use_boxplot = TRUE)
 
-res_expanded <- bind_rows(rows_list)
-
-df_classes <- res_expanded %>%
-  group_by(antimicrobial_class) %>%
-  summarise(n_gen = n_distinct(genome_id), .groups = "drop") %>%
-  mutate(
-    pct       = (n_gen / n_genomes) * 100,
-    pct_label = sprintf("%.1f%%", pct)
-  ) %>%
-  arrange(pct, antimicrobial_class) %>%
-  mutate(class_factor = factor(antimicrobial_class, levels = antimicrobial_class))
-
-p_classes <- ggplot(df_classes, aes(x = class_factor, y = pct, fill = pct)) +
-  geom_col(width = 0.72, color = "white", size = 0.25) +
-  geom_text(
-    aes(label = pct_label),
-    hjust = -0.15,
-    size  = 3.6
-  ) +
-  coord_flip(ylim = c(0, max(df_classes$pct) * 1.15)) +
-  scale_fill_viridis_c(
-    option    = "viridis",
-    direction = -1,
-    begin     = 0.15,
-    end       = 0.85,
-    name      = "Prevalence (%)"
-  ) +
-  theme_minimal(base_size = 12) +
-  theme(
-    axis.text.x      = element_text(size = 10),
-    axis.text.y      = element_text(size = 10.5),
-    axis.title       = element_text(size = 12, face = "bold"),
-    legend.title     = element_text(size = 11, face = "bold"),
-    legend.text      = element_text(size = 10),
-    panel.grid.minor = element_blank()
-  ) +
-  labs(
-    x = "Antimicrobial Class",
-    y = "Genomes (%)"
-  )
+fig_corr_combined <- (p_is | p_pla) / (p_ice | p_phi)
 
 ggsave(
-  filename = "Figure_3B_Resistance_Classes_EN.png",
-  plot     = p_classes,
-  width    = 8.5,
-  height   = 5.8,
-  units    = "in",
-  dpi      = 300
+  filename    = "Figure_6.tif",
+  plot        = fig_corr_combined,
+  device      = "tiff",
+  compression = "lzw",
+  width       = 10.0,
+  height      = 8.2,
+  units       = "in",
+  dpi         = 600
 )
 
-message("Done! Regenerated Figure_3B_Resistance_Classes_EN.png with Rifamycins included.")
+message("Done! Generated Figure_6.tif (A: ISs, B: Plasmids, C: ICEs, D: Prophages; 600 dpi, LZW TIFF).")
